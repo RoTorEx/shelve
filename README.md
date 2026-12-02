@@ -86,6 +86,8 @@ make check
 make run
 ```
 
+From a clean, synchronized main, use `make release VERSION=X.Y.Z` or the interactive prompt. Alpha, beta and rc tags use `-alpha.N`, `-beta.N` and `-rc.N`. After review, `make release-push` publishes main and that annotated tag.
+
 ## License
 
 MIT
