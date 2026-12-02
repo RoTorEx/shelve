@@ -47,8 +47,11 @@ release:
 
 release-push:
 	@set -eu; \
-	branch="$$(git branch --show-current)"; \
-	test "$$branch" = "main" || { echo "ERROR: releases must be pushed from main" >&2; exit 1; }; \
+	test "$$(git branch --show-current)" = main || { echo "Release push requires main" >&2; exit 1; }; \
+	test -z "$$(git status --porcelain)" || { echo "Release push requires a clean checkout" >&2; exit 1; }; \
 	version="$$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)"; \
-	git rev-parse -q --verify "refs/tags/v$$version" >/dev/null || { echo "ERROR: missing v$$version" >&2; exit 1; }; \
-	git push origin main --follow-tags
+	tag="refs/tags/v$$version"; \
+	test "$$(git cat-file -t "$$tag")" = tag || { echo "Expected annotated $$tag" >&2; exit 1; }; \
+	test "$$(git rev-parse "$$tag^{commit}")" = "$$(git rev-parse HEAD)" || { echo "$$tag must identify HEAD" >&2; exit 1; }; \
+	git push --no-follow-tags origin refs/heads/main:refs/heads/main; \
+	git push --no-follow-tags origin "$$tag:$$tag"
