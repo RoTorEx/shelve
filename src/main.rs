@@ -118,10 +118,33 @@ fn config_path() -> Result<PathBuf, String> {
     if let Some(root) = env::var_os("XDG_CONFIG_HOME") {
         return Ok(PathBuf::from(root).join("shelve/config.toml"));
     }
-    env::var_os("HOME")
+    Ok(shelve_home()?.join("config.toml"))
+}
+
+fn shelve_home() -> Result<PathBuf, String> {
+    if let Some(home) = env::var_os("SHELVE_HOME").filter(|home| !home.is_empty()) {
+        return Ok(home.into());
+    }
+    let user = env::var_os("HOME")
         .map(PathBuf::from)
-        .map(|home| home.join(".toolbelt/shelve/config.toml"))
-        .ok_or_else(|| "HOME is not set".to_string())
+        .ok_or_else(|| "HOME is not set".to_string())?;
+    let public = user.join(".shelve");
+    let exe = env::current_exe()
+        .and_then(|path| path.canonicalize())
+        .map_err(|error| format!("cannot locate shelve: {error}"))?;
+    if let Some(bin) = exe.parent()
+        && bin.file_name().is_some_and(|name| name == "bin")
+        && let Some(root) = bin.parent()
+        && (root == public
+            || root == user.join(".toolbelt/shelve")
+            || root
+                .join(".shelve-install")
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file()))
+    {
+        return Ok(root.into());
+    }
+    Ok(public)
 }
 
 const fn default_config_version() -> u32 {

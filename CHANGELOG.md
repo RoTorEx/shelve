@@ -4,6 +4,9 @@ Tracks real product and release progress.
 
 ## [Unreleased]
 
+- Resolve configuration and updates from the same marked installation, with a public default at `~/.shelve` and support for existing Toolbelt homes.
+- Pin the stable release and verify the candidate version before replacing the installed command.
+
 ## [0.1.6] - 2026-10-31
 
 - Add bounded, metadata-only local product usage evidence; preserve business and recovery state.

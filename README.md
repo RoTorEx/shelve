@@ -37,8 +37,9 @@ curl -fsSL https://github.com/RoTorEx/shelve/releases/latest/download/shelve-ins
 ```
 
 The installer supports Apple Silicon and Intel macOS, verifies the release
-archive checksum, installs to `~/.toolbelt/shelve/bin`, and preserves an existing
-configuration.
+archive checksum and version, and preserves existing configuration. The public
+default is `~/.shelve`. Pass `--dir "$HOME/.toolbelt/shelve"` for a Toolbelt
+installation. `--dir` takes precedence over `SHELVE_INSTALL_DIR`.
 
 ## Build and install locally
 
@@ -46,9 +47,13 @@ configuration.
 make install-local
 ```
 
-This installs `shelve` to `~/.toolbelt/shelve/bin`, adds that directory to the
-active shell profile when needed, and creates
-`~/.toolbelt/shelve/config.toml` without replacing an existing config.
+This installs `shelve` to the chosen home's `bin/`, adds it to the shell
+profile when needed, and creates `config.toml` when absent. Set `INSTALL_DIR`
+to select a local build destination. `shelve update` uses `SHELVE_HOME`, then
+the running executable's marked home or existing Toolbelt home, then the
+public default. Config follows that home unless `SHELVE_CONFIG` or
+`XDG_CONFIG_HOME` selects another path. For a separate installer config
+directory, pass `--config-dir` and set `SHELVE_CONFIG` at runtime.
 
 The current config format uses sections with explicit roots:
 
