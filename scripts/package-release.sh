@@ -13,15 +13,15 @@ esac
 
 binary="${CARGO_TARGET_DIR:?CARGO_TARGET_DIR is required}/release/shelve"
 [ -x "$binary" ] || { echo "ERROR: missing release binary: $binary" >&2; exit 1; }
-actual_version="$($binary -V)"
+stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/shelve-package.XXXXXX")"
+trap 'rm -rf "$stage_dir"' EXIT HUP INT TERM
+actual_version="$(SHELVE_CONFIG="$stage_dir/probe/config.toml" "$binary" -V)"
 [ "$actual_version" = "shelve $version" ] || {
     echo "ERROR: expected shelve $version, got $actual_version" >&2
     exit 1
 }
 
 mkdir -p "$output_dir"
-stage_dir="$(mktemp -d "${TMPDIR:-/tmp}/shelve-package.XXXXXX")"
-trap 'rm -rf "$stage_dir"' EXIT HUP INT TERM
 cp "$binary" "$stage_dir/shelve"
 cp config.example.toml "$stage_dir/config.example.toml"
 

@@ -7,11 +7,12 @@ esac
 [ "$#" -eq 0 ] || { echo 'Use make release [VERSION=...]' >&2; exit 1; }
 [ "$(git branch --show-current)" = main ] || { echo 'Release requires main' >&2; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo 'Release requires a clean checkout' >&2; exit 1; }
-git fetch origin main --tags
+git fetch --no-tags origin refs/heads/main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || { echo 'Synchronize main with origin/main first' >&2; exit 1; }
 
 target=${VERSION:-}
 if [ -z "$target" ]; then
+    [ -t 0 ] || { echo 'Set VERSION for a non-interactive release' >&2; exit 1; }
     printf 'Release version (X.Y.Z, optionally -alpha.N, -beta.N or -rc.N): '
     read -r target
 fi
@@ -51,14 +52,22 @@ current = re.search(r'^version = "([^"]+)"$', package[1], re.M)[1]
 if order(target) <= order(current):
     raise SystemExit(f"Version must be greater than {current}")
 tag = f"v{target}"
-if subprocess.run(["git", "show-ref", "--verify", "--quiet", f"refs/tags/{tag}"]).returncode == 0:
+ref = f"refs/tags/{tag}"
+if subprocess.run(["git", "show-ref", "--verify", "--quiet", ref]).returncode == 0:
     raise SystemExit(f"Tag {tag} already exists")
+remote_tag = subprocess.run(["git", "ls-remote", "--exit-code", "--refs", "--tags", "origin", ref])
+if remote_tag.returncode != 2:
+    raise SystemExit(f"Tag {tag} already exists on origin" if remote_tag.returncode == 0
+                     else f"Could not verify tag {tag} is absent from origin")
 
 notes_text = old[notes].decode()
 section = re.search(r"^## \[Unreleased\][ \t]*\n(.*?)(?=^## |\Z)", notes_text, re.M | re.S)
-if not section or notes_text.count("## [Unreleased]") != 1 or not any(
-    line.strip() and not line.lstrip().startswith("#") for line in section[1].splitlines()
-):
+first_heading = re.search(r"^## .+", notes_text, re.M)
+if not section or not first_heading or section.start() != first_heading.start():
+    raise SystemExit("CHANGELOG.md must begin its release sections with [Unreleased]")
+changes = re.sub(r"<!--.*?-->", "", section[1], flags=re.S)
+if not any(line.strip() and not line.lstrip().startswith("#")
+           and not re.match(r"^\s*\[[^]]+\]:", line) for line in changes.splitlines()):
     raise SystemExit("CHANGELOG.md needs an Unreleased entry")
 if re.search(rf"^## \[{re.escape(target)}\]", notes_text, re.M):
     raise SystemExit(f"CHANGELOG.md already has {target}")
@@ -71,17 +80,12 @@ lock_out = replace_once(old[lock].decode(),
     r"\g<1>" + version_line)
 notes_out = notes_text[:section.start(1)] + f"\n## [{target}] - {date.today().isoformat()}\n" + notes_text[section.start(1):]
 new = {manifest: manifest_out.encode(), lock: lock_out.encode(), notes: notes_out.encode()}
-try:
-    for path, data in new.items():
-        path.write_bytes(data)
-    subprocess.run(["make", "check"], check=True)
-except BaseException:
-    for path, data in new.items():
-        if path.is_file() and path.read_bytes() == data:
-            path.write_bytes(old[path])
-    raise
+for path, data in new.items():
+    path.write_bytes(data)
+subprocess.run(["make", "check"], check=True)
 PY
 git add -- Cargo.toml Cargo.lock CHANGELOG.md
-git commit -m "build: release v$target" -- Cargo.toml Cargo.lock CHANGELOG.md
+git diff --cached --check
+git commit -m "chore(release): v$target" -- Cargo.toml Cargo.lock CHANGELOG.md
 git tag -a "v$target" -m "Release $target"
 printf 'Prepared v%s. After review, run make release-push.\n' "$target"

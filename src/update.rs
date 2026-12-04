@@ -11,7 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tar::Archive;
 
 const APP_NAME: &str = "shelve";
-const RELEASE_BASE_URL: &str = "https://github.com/RoTorEx/shelve/releases/latest/download";
+const RELEASE_BASE_URL: &str = "https://github.com/RoTorEx/shelve/releases/download";
+const LATEST_URL: &str = "https://api.github.com/repos/RoTorEx/shelve/releases/latest";
 const MACOS_AARCH64_ASSET: &str = "shelve-macos-aarch64.tar.gz";
 const MACOS_X86_64_ASSET: &str = "shelve-macos-x86_64.tar.gz";
 
@@ -19,11 +20,44 @@ pub fn run() -> Result<()> {
     let asset = release_asset_for(env::consts::OS, env::consts::ARCH).ok_or_else(|| {
         anyhow::anyhow!("shelve update currently supports Apple Silicon and Intel macOS only")
     })?;
-    let current_exe = env::current_exe().context("cannot locate the current shelve executable")?;
+    let home = crate::shelve_home().map_err(anyhow::Error::msg)?;
+    let destination = home.join("bin/shelve");
     let temp_dir = UpdateTempDir::create()?;
-    let client = reqwest::blocking::Client::new();
+    let current_version = read_version(&destination, temp_dir.path())
+        .with_context(|| format!("inspect the installed command at {}", destination.display()))?;
+    let client = reqwest::blocking::Client::builder()
+        .user_agent(APP_NAME)
+        .timeout(std::time::Duration::from_secs(60))
+        .build()?;
 
-    let archive_url = format!("{RELEASE_BASE_URL}/{asset}");
+    #[derive(serde::Deserialize)]
+    struct Release {
+        tag_name: String,
+        prerelease: bool,
+    }
+    let release: Release = serde_json::from_slice(&download_bytes(&client, LATEST_URL)?)
+        .context("invalid GitHub release metadata")?;
+    let version = release
+        .tag_name
+        .strip_prefix('v')
+        .context("invalid release tag")?;
+    let mut parts = version.split('.');
+    if release.prerelease
+        || parts.clone().count() != 3
+        || !parts.all(|part| {
+            !part.is_empty()
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.bytes().all(|digit| digit.is_ascii_digit())
+        })
+    {
+        bail!("GitHub did not return a stable release tag");
+    }
+    let expected_version = format!("{APP_NAME} {version}");
+    if current_version == expected_version {
+        println!("Already up to date: {current_version}");
+        return Ok(());
+    }
+    let archive_url = format!("{RELEASE_BASE_URL}/{}/{asset}", release.tag_name);
     let checksum_url = format!("{archive_url}.sha256");
     eprintln!("Downloading {archive_url}");
 
@@ -37,14 +71,12 @@ pub fn run() -> Result<()> {
     extract_binary(&archive_bytes, &updated)?;
     set_executable(&updated)?;
 
-    let updated_version = read_version(&updated)?;
-    let current_version = format!("{APP_NAME} {}", env!("CARGO_PKG_VERSION"));
-    if updated_version == current_version {
-        println!("Already up to date: {updated_version}");
-        return Ok(());
+    let updated_version = read_version(&updated, temp_dir.path())?;
+    if updated_version != expected_version {
+        bail!("downloaded binary version does not match the stable release");
     }
 
-    install_binary(&updated, &current_exe)?;
+    install_binary(&updated, &destination)?;
     println!("Updated {current_version} -> {updated_version}");
     Ok(())
 }
@@ -121,12 +153,13 @@ fn extract_binary(archive_bytes: &[u8], destination: &Path) -> Result<()> {
     Ok(())
 }
 
-fn read_version(binary: &Path) -> Result<String> {
+fn read_version(binary: &Path, probe_home: &Path) -> Result<String> {
     let output = Command::new(binary)
         .arg("-V")
+        .env("SHELVE_CONFIG", probe_home.join("config.toml"))
         .stdin(Stdio::null())
         .output()
-        .context("cannot run the downloaded shelve binary")?;
+        .with_context(|| format!("cannot run {}", binary.display()))?;
     if !output.status.success() {
         bail!("downloaded shelve binary failed its version check");
     }
