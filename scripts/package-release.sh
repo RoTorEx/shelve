@@ -25,7 +25,8 @@ mkdir -p "$output_dir"
 cp "$binary" "$stage_dir/shelve"
 cp config.example.toml "$stage_dir/config.example.toml"
 
-archive="$output_dir/shelve-macos-$arch.tar.gz"
+archive_name="shelve-macos-$arch.tar.gz"
+archive="$output_dir/$archive_name"
 tar -czf "$archive" -C "$stage_dir" shelve config.example.toml
-shasum -a 256 "$archive" > "$archive.sha256"
+(cd "$output_dir" && shasum -a 256 "$archive_name" > "$archive_name.sha256")
 echo "$archive"

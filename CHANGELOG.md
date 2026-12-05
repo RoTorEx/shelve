@@ -4,6 +4,8 @@ Tracks real product and release progress.
 
 ## [Unreleased]
 
+- Write portable SHA-256 files that verify beside the downloaded archives.
+
 - Add command-specific `--help` and show the config path on stderr with `-v` or `--verbose`.
 - Resolve configuration and updates from the same marked installation, with a public default at `~/.shelve` and support for existing Toolbelt homes.
 - Pin the stable release and verify the candidate version before replacing the installed command.
