@@ -74,8 +74,60 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = env::args().skip(1);
-    match args.next().as_deref() {
+    let mut args = env::args().skip(1).peekable();
+    let mut verbose = false;
+    let command = loop {
+        let Some(arg) = args.next() else {
+            break None;
+        };
+        if arg == "--verbose" {
+            verbose = true;
+        } else if let Some(short) = arg.strip_prefix('-')
+            && !short.is_empty()
+            && short.bytes().all(|flag| matches!(flag, b'v' | b'V'))
+        {
+            if short.contains('V') {
+                break Some("-V".to_string());
+            }
+            verbose = true;
+        } else {
+            break Some(arg);
+        }
+    };
+    if let Some(option) = args.peek().map(String::as_str) {
+        match option {
+            "-h" => return Err("unknown option: -h. Run: shelve --help".into()),
+            "--help" => match command.as_deref() {
+                Some("open") => {
+                    println!(
+                        "Usage: shelve open [SELECTOR]\n\nChoose a configured folder and open it in Finder."
+                    );
+                    return Ok(());
+                }
+                Some("move") => {
+                    println!(
+                        "Usage: shelve move [FILE_OR_DIRECTORY ...]\n\nChoose destinations, preview, and move PDFs."
+                    );
+                    return Ok(());
+                }
+                Some("update") => {
+                    println!(
+                        "Usage: shelve update\n\nInstall the latest compatible GitHub Release."
+                    );
+                    return Ok(());
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    if verbose
+        && matches!(command.as_deref(), Some("open" | "move" | "update"))
+        && let Ok(path) = config_path()
+    {
+        eprintln!("Shelve config: {}", path.display());
+    }
+    match command.as_deref() {
         Some("open") => {
             let selector = args.next();
             if args.next().is_some() {
@@ -95,7 +147,7 @@ fn run() -> Result<(), String> {
             println!("shelve {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some("--help" | "-h") | None => {
+        Some("--help") | None => {
             usage::event("probe", "success", json!({"mode":"help"}));
             print_help();
             Ok(())
@@ -106,7 +158,7 @@ fn run() -> Result<(), String> {
 
 fn print_help() {
     println!(
-        "shelve {}\n\nUsage:\n  shelve open [SELECTOR]\n  shelve move [FILE_OR_DIRECTORY ...]\n  shelve update\n\nCommands:\n  open    Choose a configured folder and open it in Finder\n  move    Choose destinations, preview, and move PDFs\n  update  Install the latest compatible GitHub Release\n\nOptions:\n  -h, --help     Print help\n  -V, --version  Print version",
+        "shelve {}\n\nUsage: shelve [OPTIONS] <COMMAND>\n\nCommands:\n  open    Choose a configured folder and open it in Finder\n  move    Choose destinations, preview, and move PDFs\n  update  Install the latest compatible GitHub Release\n\nOptions:\n      --help     Print help\n  -V, --version  Print version\n  -v, --verbose  Show diagnostic details on stderr",
         env!("CARGO_PKG_VERSION")
     );
 }
