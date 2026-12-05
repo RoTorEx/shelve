@@ -4,6 +4,8 @@ Tracks real product and release progress.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-05
+
 - Write portable SHA-256 files that verify beside the downloaded archives.
 
 - Add command-specific `--help` and show the config path on stderr with `-v` or `--verbose`.
