@@ -63,3 +63,4 @@ jobs:
           flags=(--latest)
           case "$GITHUB_REF_NAME" in *-alpha.*|*-beta.*|*-rc.*) flags=(--prerelease --latest=false) ;; esac
           gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+
